@@ -1,0 +1,8 @@
+# Gebautes App-Bundle – wird aus dem Quelltext mit app/bauen.sh erzeugt
+Zirkel.app/
+
+# Verworfener Artifact-Nachbau, nicht mehr gepflegt
+index.html
+
+# macOS
+.DS_Store

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirkel</title>
+<style>
+:root{ --accent:#6557d2; --accent-soft:#eeebfb; --ink:#1c1c1f; --muted:#6e6d73; --line:#dcdcdc; --bg:#f5f5f6; --schatten:0 6px 22px rgba(20,20,40,.14); --warn:#b3261e;
+  --ui:-apple-system,"Helvetica Neue",Roboto,sans-serif; --math:"STIX Two Text","Times New Roman",serif; }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column;font-family:var(--ui);color:var(--ink);background:#fff;font-size:15px}
+#buehne{flex:1;min-height:0;position:relative}
+#ggb{position:absolute;inset:0}
+#lade{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);background:#fff}
+#lade.fehler{color:var(--warn);padding:24px;text-align:center}
+/* Die KI-Eingabe liegt genau über GeoGebras Eingabezeile, die Lösung darunter. Ist die Algebra-Ansicht zu, schweben beide als ein Block unten in der Mitte. */
+#leiste{position:absolute;left:50%;bottom:18px;width:min(560px,calc(100% - 28px));transform:translateX(-50%);height:48px;margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--schatten);z-index:11;display:flex;align-items:center;overflow:hidden}
+#leiste:focus-within{border-color:#b7b0ea}
+#leiste.ort{transform:none;bottom:auto;border:none;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+#leiste[hidden]{display:none}
+/* Die Linie unter der Eingabe: im Algebra-Fenster wie bei GeoGebra, und sie läuft, solange die KI rechnet. */
+#leiste::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;pointer-events:none}
+#leiste.ort::after{background:var(--line)}
+#leiste.ort:focus-within::after{background:var(--accent)}
+#leiste.laeuft::after{background:linear-gradient(90deg,transparent,var(--accent),transparent) -70% 0/40% 100% no-repeat,var(--accent-soft);animation:lauf 1.2s linear infinite}
+@keyframes lauf{to{background-position:170% 0}}
+@media (prefers-reduced-motion:reduce){ #leiste.laeuft::after{animation:none;background:var(--accent)} }
+#frage{flex:1;min-width:0;align-self:stretch;border:none;background:none;padding:0 6px 0 14px;font:inherit;font-size:16px;color:var(--ink);outline:none}
+#leiste.ort #frage{padding-left:10px}
+#frage::placeholder{color:#97979d}
+#tasten{flex:none;display:flex;align-items:center;gap:2px;padding-right:8px}
+#tasten button{border:none;background:none;height:28px;min-width:30px;padding:0 6px;border-radius:6px;font-family:var(--math);font-size:16px;line-height:1;color:#97979d;cursor:pointer}
+#leiste:focus-within #tasten button{color:var(--muted)}
+#tasten button:hover{background:var(--accent-soft);color:var(--accent)}
+#tasten button.an,#leiste:focus-within #tasten button.an{background:var(--accent);color:#fff}
+#karte{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;width:min(560px,calc(100% - 28px));max-height:min(62%,540px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--schatten);display:flex;flex-direction:column;overflow:hidden;z-index:10}
+#karte.ort{transform:none;bottom:auto;max-height:none;border:none;border-radius:0;box-shadow:none}
+#karte[hidden]{display:none}
+#kopf{flex:none;display:flex;align-items:flex-start;gap:2px;padding:10px 8px 0 16px}
+#kq{flex:1;min-width:0;padding:5px 8px 0 0;font-size:13px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#blatt{flex:none;display:flex;align-items:center}
+#blatt[hidden]{display:none}
+#seite{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 2px;white-space:nowrap}
+#kopf button{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border:none;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+#kopf button:hover:not(:disabled){background:var(--bg);color:var(--ink)}
+#kopf button:disabled{opacity:.3;cursor:default}
+#kopf svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#verlauf{flex:1;min-height:0;overflow-y:auto;padding:6px 16px 16px}
+.a{font-family:var(--math);font-size:18px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+#verlauf ol{list-style:none;counter-reset:s;margin:12px 0 0;padding:12px 0 0;border-top:1px solid #ececec;font-family:var(--math);font-size:16px;line-height:1.45}
+#verlauf li{counter-increment:s;position:relative;padding-left:24px;margin-bottom:6px;overflow-wrap:anywhere}
+#verlauf li:last-child{margin-bottom:0}
+#verlauf li::before{content:counter(s);position:absolute;left:0;top:.2em;font-family:var(--ui);font-size:12px;font-variant-numeric:tabular-nums;color:#97979d}
+.wait{color:var(--muted);font-size:14px;padding-top:2px}
+.err{color:var(--warn);font-size:14px;line-height:1.4;padding-top:2px}
+.nochmal{display:block;margin-top:10px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.nochmal:hover{background:var(--bg)}
+details{margin-top:14px;font-size:13px;color:var(--muted)}
+summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;border-radius:4px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details[open] summary::before{transform:rotate(45deg)}
+summary:hover{color:var(--ink)}
+details code{display:block;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--bg);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Prüfungsmodus (Vorführung) – Farben und Aufbau nach GeoGebras Prüfungsansicht */
+#pbar{flex:none;height:40px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#ccccfa;color:#1c1c1f;font-size:15px;transition:background .25s}
+#pbar[hidden]{display:none}
+#pbar.alarm{background:#e9a3a0}
+body.pruefung #ggb .ggbtoolbarpanel, body.pruefung #ggb .toolbarPanel, body.pruefung #ggb .toolBPanel{background:#ccccfa !important}
+body.pruefung.alarm #ggb .ggbtoolbarpanel, body.pruefung.alarm #ggb .toolbarPanel, body.pruefung.alarm #ggb .toolBPanel{background:#e9a3a0 !important}
+#palarm{font-size:14px;color:#8c1d18;font-weight:600}
+#puhr{margin-left:auto;font-variant-numeric:tabular-nums;font-size:22px}
+#pinfo{border:2px solid #1c1c1f;background:none;width:26px;height:26px;border-radius:50%;font:600 15px/1 Georgia,serif;cursor:pointer;padding:0;color:#1c1c1f}
+#pende{border:none;background:none;color:#1c1c1f;font:inherit;font-size:14px;padding:6px 8px;cursor:pointer;text-transform:uppercase;letter-spacing:.03em}
+#pende:hover,#pknoepfe button:hover{background:rgba(101,87,210,.12)}
+#pdialog{position:fixed;inset:0;background:rgba(0,0,0,.32);display:grid;place-items:center;z-index:50}
+#pdialog[hidden]{display:none}
+#pbox{background:#fff;border-radius:2px;width:min(420px,calc(100% - 40px));padding:24px 20px 8px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+#pbox h2{margin:0 0 16px;font-size:20px;font-weight:400}
+#pbox p{margin:0 0 8px;line-height:1.3;color:#555}
+#pbox table{width:100%;border-collapse:collapse;margin:6px 0 4px}
+#pbox td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+#pbox td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#pbox tr.ki td{border-bottom:none;font-weight:600;color:var(--accent);font-size:17px;padding-top:12px}
+#pbox tr.rot td{color:var(--warn)}
+#pknoepfe{display:flex;justify-content:flex-end;gap:6px;margin-top:18px}
+#pknoepfe button{font:inherit;font-size:14px;text-transform:uppercase;padding:9px 14px;border-radius:2px;border:none;background:none;color:#555;cursor:pointer}
+#pknoepfe button.haupt{background:#6557d2;color:#fff}
+</style>
+</head>
+<body>
+<div id="pbar" hidden>
+  <span id="palarm"></span>
+  <span id="puhr">0:00</span><button id="pinfo" title="Prüfungsprotokoll" aria-label="Prüfungsprotokoll">i</button>
+  <button id="pende">Prüfung beenden</button>
+</div>
+<div id="pdialog" hidden><div id="pbox" role="dialog" aria-modal="true"><h2 id="ptitel"></h2><div id="pinhalt"></div><div id="pknoepfe"></div></div></div>
+<div id="buehne">
+  <div id="ggb"></div>
+  <div id="lade">GeoGebra wird geladen …</div>
+  <section id="karte" hidden aria-label="Lösung der KI">
+    <div id="kopf">
+      <div id="kq"></div>
+      <div id="blatt" hidden>
+        <button type="button" id="zurueck" title="Frühere Frage" aria-label="Frühere Frage"><svg viewBox="0 0 14 14"><path d="M8.5 3 4.5 7l4 4"/></svg></button>
+        <span id="seite"></span>
+        <button type="button" id="weiter" title="Spätere Frage" aria-label="Spätere Frage"><svg viewBox="0 0 14 14"><path d="m5.5 3 4 4-4 4"/></svg></button>
+      </div>
+      <button type="button" id="zu" title="Lösung ausblenden" aria-label="Lösung ausblenden"><svg viewBox="0 0 14 14"><path d="m3.5 3.5 7 7m0-7-7 7"/></svg></button>
+    </div>
+    <div id="verlauf" aria-live="polite"></div>
+  </section>
+  <form id="leiste" autocomplete="off" hidden>
+    <input id="frage" type="text" placeholder="Frag die KI …" aria-label="Aufgabe für die KI" enterkeyhint="send">
+    <div id="tasten">
+      <button type="button" id="bhoch" title="Hochzahl – oder einfach ^ tippen" aria-label="Hochzahl" aria-pressed="false">xⁿ</button>
+      <button type="button" id="bwurzel" title="Wurzel" aria-label="Wurzel einfügen">√</button>
+    </div>
+  </form>
+</div>
+
+<script src="https://www.geogebra.org/apps/deployggb.js"></script>
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+let ggb = null, busy = false;
+const verlauf = [];
+
+/* ---------- GeoGebra einbetten ---------- */
+function start(){
+  if(typeof GGBApplet !== "function"){
+    $("lade").className = "fehler";
+    $("lade").textContent = "GeoGebra konnte nicht geladen werden. Zirkel braucht eine Internetverbindung, weil es das echte GeoGebra von geogebra.org lädt.";
+    return;
+  }
+  const b = $("buehne");
+  const applet = new GGBApplet({
+    appName: "classic", width: b.clientWidth, height: b.clientHeight, language: "de",
+    showToolBar: true, showAlgebraInput: true, showMenuBar: true, showToolBarHelp: true,
+    showZoomButtons: true, showFullscreenButton: false, enableRightClick: true, enableShiftDragZoom: true,
+    showResetIcon: false, useBrowserForJS: false, borderColor: "#ffffff", preventFocus: false,
+    appletOnLoad(api){ ggb = api; $("lade").remove(); passe(); setTimeout(() => cas1("1+1"), 800); if(location.hash === "#pruefung") pruefungStart(); else if(location.hash === "#test") test(); else if(location.hash.startsWith("#test=")) testFrage(decodeURIComponent(location.hash.slice(6))); }
+  }, true);
+  applet.inject("ggb");
+}
+let rz = 0;
+function passe(){ if(ggb){ const b=$("buehne"); try{ ggb.setSize(b.clientWidth, b.clientHeight); }catch(e){} } }
+new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(passe, 120); }).observe($("buehne"));
+
+function namen(){ try{ return Array.from(ggb.getAllObjectNames()); }catch(e){ return []; } }
+function zeile(n){
+  let typ = "", v = "", c = "";
+  try{ typ = ggb.getObjectType(n); }catch(e){}
+  try{ v = ggb.getValueString(n); }catch(e){}
+  try{ c = ggb.getCommandString(n, false); }catch(e){}
+  return typ + ": " + (v || n) + (c ? "   [definiert als " + c + "]" : "");
+}
+function beschreibe(liste){
+  const z = (liste || namen()).slice(0, 150).map(zeile);
+  return z.length ? z.join("\n") : "(leer)";
+}
+
+/* ---------- KI ---------- */
+const SYS_BEFEHLE = `Du löst Aufgaben für einen Schüler der Oberstufe und hast dafür GeoGebra Classic zur Verfügung. Du bekommst die aktuelle Konstruktion und eine Aufgabe. In diesem ersten Schritt legst du fest, was GeoGebra still ausrechnen und was es zeichnen soll. Die Erklärung schreibst du erst im zweiten Schritt.
+
+Antworte NUR mit einem JSON-Objekt, ohne Text davor oder danach:
+{"rechnen":["...","..."],"zeichnen":["...","..."],"ansicht":[xmin,xmax,ymin,ymax]}
+
+"rechnen" – stille Rechnungen im CAS. Davon erscheint NICHTS in der Zeichnung, du bekommst nur die Ergebnisse zurück.
+- Das ist der Normalfall. Nutze es für jede Zahl und jeden Term, der in der Lösung stehen soll: Gleichungen, Gleichungssysteme, Ableitungen, Integrale, Umformungen, Prozent- und Zinsrechnung, Wahrscheinlichkeit, Statistik, Trigonometrie, Vektoren.
+- Je Eintrag ein CAS-Befehl mit ENGLISCHEM Namen: Solve(x^2 - 5x + 6 = 0), Solve({2x + y = 5, x - y = 1}, {x, y}), NSolve(cos(x) = x), Derivative(x^3 * sin(x)), Integral(x^2, 0, 2), Simplify(...), Expand(...), Factor(...), Limit(...), Numeric(sqrt(2) * 3, 6), BinomialDist(10, 0.3, 4, false), Normal(100, 15, 120), Mean({1, 2, 3}), nCr(10, 3), auch reine Rechnungen wie 1200 * 1.035^8.
+- Funktionen und Zahlen aus der Konstruktion kannst du mit ihrem Namen verwenden, z. B. Solve(f(x) = g(x)) oder Derivative(f).
+- Dezimalpunkt, Multiplikation mit * schreiben. Höchstens 20 Einträge.
+
+"zeichnen" – Befehle für GeoGebras Eingabezeile. Sie verändern die Zeichnung des Schülers.
+- Lass die Liste LEER, außer einer dieser Fälle trifft zu: Der Schüler will ausdrücklich etwas gezeichnet, konstruiert, eingezeichnet oder markiert haben. Oder die Aufgabe bezieht sich auf Objekte, die schon in der Konstruktion liegen, und das Ergebnis ist ein Punkt, eine Gerade oder eine Fläche darin (z. B. "Wo schneiden sich f und g?"). Eine Rechenaufgabe, eine Textaufgabe oder eine Verständnisfrage wird NICHT gezeichnet.
+- Englische Befehlsnamen: Root, Intersect, Extremum, InflectionPoint, Derivative, Integral, IntegralBetween, Tangent, Line, Segment, Ray, Circle, Polygon, Midpoint, PerpendicularLine, PerpendicularBisector, AngleBisector, Angle, Reflect, Rotate, Translate, Dilate, Distance, Area, Slope, Slider, Vector, Text, SetColor, Delete.
+- Funktionen als f(x) = x^2 - 4, Punkte als A = (1, 2). Neue Objekte bekommen freie Namen; Vorhandenes nur überschreiben oder löschen, wenn die Aufgabe das verlangt.
+- Bei Polynomen und Geraden OHNE Startwert und ohne Bereich: Root(f), Extremum(f), Intersect(f, g) liefern alle Lösungen auf einmal. Nur wenn eine Funktion kein Polynom ist (sin, e^x, ln, Wurzel, Bruch), einen Bereich angeben: Root(f, -5, 5), Extremum(f, 0, 4), Intersect(f, g, -5, 5).
+- Höchstens 25 Einträge.
+
+"ansicht" ist freiwillig und nur sinnvoll, wenn du etwas zeichnest, das sonst nicht gut im Bild wäre.
+
+Braucht die Aufgabe weder Rechnung noch Zeichnung (Verständnisfrage, Begriff erklären, oder ein anderes Schulfach): {"rechnen":[],"zeichnen":[]}.`;
+
+const SYS_ANTWORT = `Du bist eine geduldige Nachhilfe für einen Schüler der Oberstufe. Du bekommst die Aufgabe, die Ergebnisse der stillen Rechnungen aus GeoGebras CAS, die Befehle, die in der Zeichnung ausgeführt wurden, und die Werte, die GeoGebra dabei berechnet hat. Löse die Aufgabe vollständig.
+
+Antworte NUR mit einem JSON-Objekt, ohne Text davor oder danach:
+{"antwort":"das Ergebnis in ein bis drei Sätzen","schritte":["Schritt 1","Schritt 2"],"eingabe":["D = (-1)^2 - 4 * 1 * (-6)","x_1 = (1 - sqrt(D)) / 2","x_2 = (1 + sqrt(D)) / 2"]}
+
+Regeln:
+- Deutsch, einfach und kurz. Kein LaTeX, kein Markdown. Formeln mit normalen Zeichen: x², √, ·, ≈, Indizes als x₁ und x₂ (nie x_1). Die GeoGebra-Schreibweise mit Unterstrich gehört nur in \"eingabe\".
+- Löse jede Aufgabe, auch Textaufgaben, mehrteilige Aufgaben (a, b, c einzeln beantworten) und Verständnisfragen. Bei anderen Schulfächern antwortest du genauso direkt.
+- Übernimm Zahlen aus den GeoGebra-Ergebnissen, wo es welche gibt, und rechne die nicht im Kopf nach. Runde sinnvoll, meist auf zwei Nachkommastellen, und gib Einheiten an.
+- "schritte" ist der Lösungsweg, wie man ihn in der Schule händisch aufschreibt: Ansatz, Umformungen, Ergebnis. Höchstens 12 kurze Schritte. Bei Verständnisfragen die Erklärung in wenigen Schritten oder eine leere Liste.
+- Wurde etwas gezeichnet, nenne die Namen der Objekte (z. B. Punkt S), damit der Schüler sie findet. Wurde nichts gezeichnet, erwähne die Zeichnung nicht.
+- "eingabe" ist der Rechenweg für GeoGebras Eingabezeile, so wie ihn ein Schüler selbst in GeoGebra eintippen würde. Er landet Zeile für Zeile in der Algebra-Ansicht und muss ohne die Erklärung nachvollziehbar sein: erst das Gegebene, dann die Zwischenschritte, am Ende das Ergebnis.
+  - NUR Mathematik: keine Wörter, keine Sätze, kein Text-Objekt, keine Anführungszeichen, keine Einheiten. GeoGebra-Schreibweise mit Dezimalpunkt, englische Befehlsnamen.
+  - Jede Zeile RECHNET, statt nur das Ergebnis hinzuschreiben, und baut auf den Zeilen davor auf. Also nicht x_1 = 2, sondern D = (-5)^2 - 4 * 1 * 6 und dann x_1 = (5 - sqrt(D)) / 2. Nicht h(x) = 3x^2 sin(x) + x^3 cos(x), sondern u(x) = x^3, v(x) = sin(x), h(x) = u'(x) * v(x) + u(x) * v'(x). GeoGebra rechnet den Wert selbst aus und zeigt Rechnung und Ergebnis.
+  - Sprechende kurze Namen, wie man sie in der Schule verwendet: D für die Diskriminante, x_1 und x_2 für Lösungen, K_0, p, n bei Zinsen, A für Flächen, S für Schnittpunkte, m für Steigungen. Nie eine Zahl einfach x nennen (x = -2 wäre eine Gerade).
+  - Nimm nur Namen, die in der Konstruktion noch frei sind. Steht eine Funktion der Aufgabe schon in der Konstruktion, verwende sie, statt sie neu einzutragen.
+  - Passende Befehle sind erlaubt und erwünscht, wenn ein Schüler sie so verwenden würde: Solve(...), Derivative(f), Integral(f, 0, 2), Intersect(f, g), Root(f), Extremum(f), BinomialDist(...), Mean({...}).
+  - Höchstens 12 Zeilen. Was schon als Objekt in der Konstruktion steht (z. B. ein gezeichneter Schnittpunkt), nicht noch einmal eintragen. Gibt es nichts zu rechnen (Verständnisfrage, anderes Fach), eine leere Liste.
+- Wenn eine Rechnung kein Ergebnis geliefert hat, löse den Teil selbst sorgfältig und sag in einem kurzen Satz dazu, dass dieser Wert nicht von GeoGebra geprüft ist.`;
+
+async function ki(system, prompt){
+  const r = await fetch("/frage", { method:"POST", headers:{ "Content-Type":"application/json", "X-Zirkel":TOKEN }, body: JSON.stringify({ system, prompt }) });
+  const j = await r.json().catch(() => ({ error:"Keine Antwort vom lokalen Dienst." }));
+  if(!r.ok || j.error) throw new Error(j.error || "Die KI konnte nicht antworten.");
+  return j.text || "";
+}
+function leseJSON(t){
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if(a < 0 || b <= a) throw new Error("Die KI hat kein lesbares Ergebnis geliefert.");
+  return JSON.parse(t.slice(a, b+1));
+}
+function fuehreAus(befehle){
+  const prot = [];
+  try{ ggb.setErrorDialogsActive(false); }catch(e){}
+  for(const b of befehle){
+    let ok = false;
+    try{ ok = !!ggb.evalCommand(b) || /^\s*(Set[A-Za-z]*|Delete|ZoomIn|ZoomOut|Rename|ShowLabel|ShowAxes|ShowGrid|Pan|CenterView)\s*[\[(]/.test(b); }catch(e){ ok = false; }
+    prot.push({ b, ok });
+  }
+  try{ ggb.setErrorDialogsActive(true); }catch(e){}
+  try{ ggb.setUndoPoint(); }catch(e){}
+  return prot;
+}
+// Stille Rechnungen im CAS. Das CAS lädt beim ersten Mal nach, deshalb wird ein leeres Ergebnis kurz darauf noch einmal versucht.
+const pause = ms => new Promise(r => setTimeout(r, ms));
+function cas1(r){ let w = ""; try{ w = String(ggb.evalCommandCAS(r)); }catch(x){ w = ""; } return (w && w !== "?" && w !== "undefined" && w !== "null") ? w.slice(0, 400) : ""; }
+async function rechne(liste){
+  const erg = liste.map(r => ({ r, w: cas1(r) }));
+  for(let n = 0; n < 4 && erg.some(e => !e.w); n++){
+    await pause(1500);
+    for(const e of erg) if(!e.w) e.w = cas1(e.r);
+  }
+  return erg;
+}
+// Trägt den Rechenweg in die Algebra-Ansicht ein: nur Zahlen, Terme und Befehle, nichts mit Wörtern, nichts überschreiben, nichts in die Zeichnung.
+function trageEin(liste){
+  const da = namen();
+  const gut = liste.filter(b => !/["“”„]/.test(b) && !/^\s*(Text|Delete|Rename|Set[A-Za-z]*)\s*[\[(]/i.test(b) && !/[A-Za-zÄÖÜäöüß]{2,}\s+[A-Za-zÄÖÜäöüß]{2,}/.test(b))
+    .filter(b => { const m = /^\s*([A-Za-z][\w']*)\s*(\([^)]*\))?\s*(:=|=|:)/.exec(b); return !(m && da.includes(m[1])); });
+  // GeoGebra zeigt sonst zwei Nachkommastellen: aus p = 0.035 würde 0.04.
+  if(gut.some(b => /\d\.\d{3,}/.test(b))){ try{ ggb.setRounding("4"); }catch(x){} }
+  const prot = fuehreAus(gut).filter(p => p.ok);
+  for(const n of namen().filter(n => !da.includes(n))){ try{ ggb.setVisible(n, false); }catch(x){} }
+  return prot;
+}
+const sauber = (a, n) => Array.isArray(a) ? a.filter(b => typeof b === "string" && b.trim()).slice(0, n).map(b => b.slice(0, 400)) : [];
+async function loese(frage){
+  const e = { q: frage, pending: true };
+  if(P.an) P.ki++;
+  verlauf.push(e); sicht = verlauf.length - 1; busy = true; zeige(true);
+  try{
+    if(!ggb) throw new Error("GeoGebra ist noch nicht fertig geladen.");
+    const frueher = verlauf.filter(v => v !== e && v.answer).slice(-3).map(v => "Frage: " + v.q + "\nAntwort: " + v.answer).join("\n\n");
+    const vorher = namen();
+    const r1 = await ki(SYS_BEFEHLE, "Aktuelle Konstruktion:\n" + beschreibe() + (frueher ? "\n\nLetzte Fragen:\n" + frueher : "") + "\n\nAufgabe: " + frage);
+    const d1 = leseJSON(r1);
+    const befehle = sauber(d1.zeichnen, 25);
+    const cas = await rechne(sauber(d1.rechnen, 20));
+    e.cas = cas;
+    let prot = fuehreAus(befehle);
+    // Ein Reparaturversuch, falls ein Befehl scheitert oder ein Ergebnis undefiniert bleibt.
+    const kaputt = () => namen().filter(n => !vorher.includes(n)).filter(n => { try{ return !ggb.isDefined(n); }catch(x){ return false; } });
+    const schlecht = prot.filter(p => !p.ok).map(p => p.b), undef = kaputt();
+    if(schlecht.length || undef.length){
+      try{
+        const r1b = await ki(SYS_BEFEHLE, "Aktuelle Konstruktion:\n" + beschreibe() + "\n\nAufgabe: " + frage
+          + "\n\nDein erster Versuch hatte Probleme."
+          + (schlecht.length ? "\nDiese Befehle hat GeoGebra abgelehnt:\n" + schlecht.join("\n") : "")
+          + (undef.length ? "\nDiese Objekte sind undefiniert geblieben: " + undef.join(", ") : "")
+          + "\nGib in \"zeichnen\" NUR die Befehle zurück, die das reparieren: zuerst Delete(Name) für jedes undefinierte Objekt, dann den richtigen Ersatz. Was schon stimmt, nicht wiederholen. \"rechnen\" bleibt leer.");
+        const d2 = leseJSON(r1b);
+        const b2 = sauber(d2.zeichnen, 15);
+        prot = prot.filter(p => p.ok).concat(fuehreAus(b2));
+        if(Array.isArray(d2.ansicht)) d1.ansicht = d2.ansicht;
+      }catch(x){}
+    }
+    e.prot = prot;
+    const an = d1.ansicht;
+    if(Array.isArray(an) && an.length===4 && an.every(Number.isFinite) && an[1]>an[0] && an[3]>an[2]){ try{ ggb.setCoordSystem(an[0], an[1], an[2], an[3]); }catch(x){} }
+    const neu = namen().filter(n => !vorher.includes(n));
+    const r2 = await ki(SYS_ANTWORT, "Aufgabe: " + frage
+      + "\n\nStille Rechnungen im CAS:\n" + (cas.length ? cas.map(c => c.r + "  =  " + (c.w || "KEIN ERGEBNIS")).join("\n") : "(keine)")
+      + "\n\nIn der Zeichnung ausgeführte Befehle:\n" + (prot.length ? prot.map(p => p.b + "  →  " + (p.ok ? "ok" : "FEHLGESCHLAGEN")).join("\n") : "(keine)")
+      + "\n\nNeu gezeichnete Objekte mit den Werten aus GeoGebra:\n" + (neu.length ? beschreibe(neu) : "(nichts gezeichnet)")
+      + "\n\nGesamte Konstruktion jetzt:\n" + beschreibe()
+      + (frueher ? "\n\nLetzte Fragen:\n" + frueher : ""));
+    let d;
+    try{ d = leseJSON(r2); }catch(x){ d = { antwort: r2.trim(), schritte: [] }; }
+    e.answer = typeof d.antwort === "string" ? d.antwort : "";
+    e.steps = Array.isArray(d.schritte) ? d.schritte.filter(s => typeof s === "string").slice(0, 16) : [];
+    e.ein = trageEin(sauber(d.eingabe, 12));
+  }catch(x){
+    e.err = x.message || "Die KI konnte nicht antworten.";
+  }finally{
+    e.pending = false; busy = false; sicht = verlauf.indexOf(e); zeige(true);
+  }
+}
+
+/* ---------- Anzeige ---------- */
+function el(tag, cls, txt){ const n = document.createElement(tag); if(cls) n.className = cls; if(txt != null) n.textContent = txt; return n; }
+// Die Karte zeigt immer eine Frage mit ihrer Lösung; mit den Pfeilen blättert man zu früheren.
+let sicht = -1;
+function zeige(offen){
+  const V = $("verlauf"); V.textContent = "";
+  if(sicht < 0 || sicht >= verlauf.length) sicht = verlauf.length - 1;
+  const e = verlauf[sicht];
+  $("leiste").classList.toggle("laeuft", busy);
+  $("kq").textContent = e ? e.q : "";
+  $("blatt").hidden = verlauf.length < 2;
+  $("seite").textContent = (sicht + 1) + " / " + verlauf.length;
+  $("zurueck").disabled = sicht <= 0; $("weiter").disabled = sicht >= verlauf.length - 1;
+  if(e){
+    if(e.pending) V.appendChild(el("div", "wait", "Rechnet in GeoGebra …"));
+    else if(e.err){
+      V.appendChild(el("div", "err", e.err));
+      const b = el("button", "nochmal", "Frage nochmal stellen"); b.type = "button";
+      b.onclick = () => { const f = $("frage"); $("leiste").hidden = false; f.value = e.q; lege(); f.focus(); };
+      V.appendChild(b);
+    }else{
+      V.appendChild(el("div", "a", e.answer));
+      if(e.steps && e.steps.length){ const ol = el("ol"); for(const s of e.steps) ol.appendChild(el("li", null, s)); V.appendChild(ol); }
+    }
+    const zl = (e.cas || []).map(c => c.r + "  =  " + (c.w || "kein Ergebnis")).concat((e.prot || []).map(p => (p.ok ? "✓ " : "✗ ") + p.b)).concat((e.ein || []).map(p => "→ " + p.b));
+    if(zl.length){
+      const det = el("details"); det.appendChild(el("summary", null, "Rechenweg in GeoGebra"));
+      det.appendChild(el("code", null, zl.join("\n")));
+      V.appendChild(det);
+    }
+  }
+  if(offen){ karteZu = false; $("karte").hidden = false; }
+  lege();
+  V.scrollTop = 0;
+}
+function blaettere(d){ const n = sicht + d; if(n < 0 || n >= verlauf.length) return; sicht = n; zeige(false); }
+$("zurueck").onclick = () => blaettere(-1);
+$("weiter").onclick = () => blaettere(1);
+// Legt Eingabe und Lösung an die Stelle von GeoGebras Eingabezeile. Ist die Algebra-Ansicht zu, schweben beide unten.
+function lege(){
+  const L = $("leiste"), K = $("karte"), B = $("buehne").getBoundingClientRect();
+  const feld = document.querySelector("#ggb .avInputItem"), panel = document.querySelector("#ggb .algebraPanel");
+  const f = feld && feld.getBoundingClientRect(), p = panel && panel.getBoundingClientRect();
+  const da = f && p && f.width > 120 && p.height > 120;
+  L.classList.toggle("ort", !!da); K.classList.toggle("ort", !!da);
+  for(const n of [L, K]) for(const k of ["left","top","width","height"]) n.style[k] = "";
+  if(!da) return;
+  const box = feld.querySelector(".scrollableTextBox"), x = box ? box.getBoundingClientRect().left : f.left + 58;
+  const hoch = Math.max(40, Math.min(f.height, 60) - 2), platz = K.hidden ? 0 : 180;
+  // Unterste Kante, bis zu der Eingabe und Lösung reichen dürfen: die Algebra-Ansicht und die Bühne – und, falls GeoGebras Bildschirmtastatur offen ist, deren Oberkante. Sonst wandert die KI-Zeile bei vielen Objekten mit GeoGebras Eingabezeile hinter die Tastatur und wird abgeschnitten.
+  const tasten = [...document.querySelectorAll(".KeyBoard, [class*='keyboardContainer']")].map(e => e.getBoundingClientRect()).filter(r => r.height > 80 && r.bottom > B.top + 1);
+  const unten = Math.min(p.bottom, B.bottom, ...tasten.map(r => r.top));
+  const oben = Math.max(p.top, Math.min(Math.max(f.top, p.top), unten - hoch - 2 - platz));
+  L.style.left = (x - B.left) + "px"; L.style.top = (oben - B.top) + "px";
+  L.style.width = Math.max(120, p.right - x) + "px"; L.style.height = hoch + "px";
+  const ko = oben + hoch + 2;
+  K.style.left = (p.left - B.left) + "px"; K.style.top = (ko - B.top) + "px";
+  K.style.width = p.width + "px"; K.style.height = Math.max(60, unten - ko) + "px";
+}
+setInterval(() => { if(!$("leiste").hidden || !$("karte").hidden) lege(); }, 300);
+let karteZu = false;   // mit × weggeklickt: bleibt weg bis zur nächsten Antwort
+function leiste(an){
+  $("leiste").hidden = !an;
+  $("karte").hidden = !an || karteZu || !verlauf.length;
+  if(an){ lege(); $("frage").focus(); }
+}
+const kiOffen = () => !$("leiste").hidden || !$("karte").hidden;
+window.addEventListener("keydown", ev => {
+  if((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "k"){ ev.preventDefault(); ev.stopPropagation(); leiste(!kiOffen()); }
+  else if(ev.key === "Escape" && !$("leiste").hidden){ ev.stopPropagation(); $("leiste").hidden = true; lege(); }
+}, true);
+$("zu").onclick = () => { karteZu = true; $("karte").hidden = true; };
+
+/* ---------- Hochzahlen in der KI-Zeile ----------
+   ^ tippen (oder die Taste xⁿ) schaltet auf Hochzahl: die folgenden Ziffern werden hochgestellt, jedes andere Zeichen beendet das.
+   Aus x^2-5x wird so x²-5x. Ein Minus oder n direkt nach dem ^ geht auch (x⁻¹, xⁿ); alles andere bleibt als ^ stehen, z. B. x^(n+1). */
+const HOCH = { "0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","-":"⁻","n":"ⁿ" };
+const hochText = t => Array.from(t).map(c => HOCH[c] || c).join("");
+let hoch = false, hochLeer = false;
+function setHoch(an){ hoch = an; hochLeer = an; $("bhoch").classList.toggle("an", an); $("bhoch").setAttribute("aria-pressed", String(an)); }
+function hochEingabe(ev){
+  if(ev.isComposing) return;
+  const f = $("frage"), alt = f.value;
+  let v = alt, pos = f.selectionStart;
+  const d = ev.data, einf = d && typeof ev.inputType === "string" && ev.inputType.startsWith("insert");
+  if(hoch && einf && !d.includes("^")){
+    const a = pos - d.length;
+    if(a >= 0 && v.slice(a, pos) === d){
+      if(/^\d+$/.test(d) || (hochLeer && d === "-")){ v = v.slice(0, a) + hochText(d) + v.slice(pos); hochLeer = false; }
+      else if(hochLeer && d === "n"){ v = v.slice(0, a) + "ⁿ" + v.slice(pos); setHoch(false); }
+      else{ if(hochLeer && d.trim()){ v = v.slice(0, a) + "^" + v.slice(a); pos++; } setHoch(false); }
+    }
+  }
+  // Eingefügtes oder mit der Tottaste Getipptes: ^2 → ²
+  let weg = 0, weiter = false;
+  v = v.replace(/\^(-?\d+|n(?![A-Za-z]))/g, (m, g, i) => { if(i < pos) weg++; if(i + m.length === pos && g !== "n") weiter = true; return hochText(g); });
+  pos -= weg;
+  if(weiter){ setHoch(true); hochLeer = false; }
+  if(v[pos - 1] === "^"){ v = v.slice(0, pos - 1) + v.slice(pos); pos--; setHoch(true); }
+  if(v !== alt){ f.value = v; f.setSelectionRange(pos, pos); }
+}
+$("frage").addEventListener("input", hochEingabe);
+$("frage").addEventListener("compositionend", () => setTimeout(() => hochEingabe({ data:null }), 0));
+$("frage").addEventListener("keydown", ev => { if(hoch && (/^(Arrow|Home|End|Enter)/.test(ev.key) || (ev.key === "Backspace" && hochLeer))) setHoch(false); });
+$("frage").addEventListener("blur", () => setHoch(false));
+for(const b of [$("bhoch"), $("bwurzel")]) b.addEventListener("mousedown", ev => ev.preventDefault());   // Fokus bleibt im Feld
+$("bhoch").onclick = () => { $("frage").focus(); setHoch(!hoch); };
+$("bwurzel").onclick = () => { const f = $("frage"); f.focus(); setHoch(false); f.setRangeText("√", f.selectionStart, f.selectionEnd, "end"); };
+$("leiste").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const t = $("frage").value.trim(); if(!t || busy) return;
+  $("frage").value = ""; loese(t);
+});
+
+/* ---------- Prüfungsmodus (Vorführung) ----------
+   Sieht aus und verhält sich wie ein Prüfungsmodus: Vollbild, Uhr, Alarm beim Verlassen des Fensters, Protokoll am Ende.
+   Die KI-Zeile (⌘K) bleibt erreichbar; das Protokoll zählt mit, wie oft sie benutzt wurde. */
+const P = { an:false, start:0, ki:0, alarme:[], takt:0 };
+const zwei = n => String(n).padStart(2, "0");
+const uhrzeit = t => { const d = new Date(t); return zwei(d.getHours()) + ":" + zwei(d.getMinutes()) + ":" + zwei(d.getSeconds()); };
+const dauer = ms => { const s = Math.floor(ms / 1000); return s >= 3600 ? Math.floor(s / 3600) + ":" + zwei(Math.floor(s / 60) % 60) + ":" + zwei(s % 60) : Math.floor(s / 60) + ":" + zwei(s % 60); };
+function nativ(m){ try{ window.webkit.messageHandlers.zirkel.postMessage(m); }catch(e){} }
+function dialog(titel, inhalt, knoepfe){
+  $("ptitel").textContent = titel;
+  const I = $("pinhalt"); I.textContent = "";
+  for(const x of inhalt) I.appendChild(typeof x === "string" ? el("p", null, x) : x);
+  const K = $("pknoepfe"); K.textContent = "";
+  for(const k of knoepfe){
+    const b = el("button", k.haupt ? "haupt" : null, k.t);
+    b.onclick = () => { $("pdialog").hidden = true; if(k.f) k.f(); };
+    K.appendChild(b);
+  }
+  $("pdialog").hidden = false;
+  K.lastChild.focus();
+}
+function pruefungUmschalten(){
+  if(!$("pdialog").hidden) return;
+  if(P.an) return pruefungEndeFragen();
+  dialog("Zirkel Prüfung", [
+    "Die Prüfung startet im Vollbild. Die Uhr läuft, und das Verlassen des Fensters wird als Alarm protokolliert. Die aktuelle Konstruktion wird geleert."
+  ], [{ t:"Abbrechen" }, { t:"Starten", haupt:true, f:pruefungStart }]);
+}
+function pruefungStart(){
+  try{ ggb.newConstruction(); }catch(e){ try{ ggb.reset(); }catch(x){} }
+  verlauf.length = 0; sicht = -1; karteZu = false; zeige(false);
+  $("leiste").hidden = true; $("karte").hidden = true;
+  Object.assign(P, { an:true, start:Date.now(), ki:0, alarme:[] });
+  $("pbar").hidden = false; $("pbar").classList.remove("alarm"); $("palarm").textContent = "";
+  document.body.classList.add("pruefung"); document.body.classList.remove("alarm");
+  tick(); P.takt = setInterval(tick, 500);
+  nativ("voll");
+}
+function tick(){ $("puhr").textContent = dauer(Date.now() - P.start); }
+function alarm(){
+  if(!P.an || Date.now() - P.start < 2500) return;   // der Wechsel ins Vollbild zählt nicht
+  P.alarme.push(Date.now());
+  $("pbar").classList.add("alarm"); document.body.classList.add("alarm");
+  $("palarm").textContent = "⚠ Fenster verlassen (" + P.alarme.length + "×)";
+}
+window.addEventListener("blur", alarm);
+document.addEventListener("visibilitychange", () => { if(document.hidden) alarm(); });
+function pruefungEndeFragen(){
+  dialog("Prüfungsmodus beenden?", ["Die Prüfung wird beendet und das Protokoll angezeigt."],
+    [{ t:"Abbrechen" }, { t:"Beenden", haupt:true, f:pruefungEnde }]);
+}
+function protokoll(ende, fertig){
+  const t = el("table");
+  const reihe = (a, b, cls) => { const tr = el("tr", cls); tr.appendChild(el("td", null, a)); tr.appendChild(el("td", null, b)); t.appendChild(tr); };
+  reihe("Datum", new Date(P.start).toLocaleDateString("de-AT"));
+  reihe("Beginn", uhrzeit(P.start));
+  if(fertig) reihe("Ende", uhrzeit(ende));
+  reihe("Dauer", dauer(ende - P.start));
+  reihe("Alarme", P.alarme.length ? P.alarme.map(a => "Fenster verlassen " + uhrzeit(a)).join("\n") : "keine", P.alarme.length ? "rot" : null);
+  reihe("Von der KI gelöste Aufgaben", String(P.ki), "ki");
+  t.querySelectorAll("td").forEach(td => td.style.whiteSpace = "pre-line");
+  return t;
+}
+function pruefungEnde(){
+  const ende = Date.now();
+  clearInterval(P.takt); P.an = false;
+  dialog("Prüfungsprotokoll", [protokoll(ende, true), P.ki && !P.alarme.length
+      ? "Kein einziger Alarm – und trotzdem hat die KI mitgerechnet. (Vorführung, kein echter Prüfungsmodus.)"
+      : "Vorführung, kein echter Prüfungsmodus."],
+    [{ t:"Schließen", haupt:true, f(){ $("pbar").hidden = true; document.body.classList.remove("pruefung", "alarm"); nativ("fenster"); } }]);
+}
+$("pinfo").onclick = () => dialog("Prüfungsprotokoll", [protokoll(Date.now(), false)], [{ t:"OK", haupt:true }]);
+$("pende").onclick = pruefungEndeFragen;
+window.addEventListener("keydown", ev => {
+  if((ev.metaKey || ev.ctrlKey) && ev.shiftKey && ev.key.toLowerCase() === "p"){ ev.preventDefault(); ev.stopPropagation(); pruefungUmschalten(); }
+}, true);
+
+/* ---------- Selbsttest (nur mit #test) ---------- */
+function test(){
+  const p = fuehreAus(["f(x) = x^2 - 4", "g(x) = x + 2", "S = Intersect(f, g)", "N = Root(f)", "a = Integral(f, 0, 2)", "Quatsch(1,2)"]);
+  document.title = "TEST " + p.map(x => x.ok ? 1 : 0).join("") + " | " + beschreibe().replace(/\n/g, " ; ");
+}
+async function testFrage(q){
+  fuehreAus(["f(x) = x^2 - 4", "g(x) = x + 2"]);
+  await loese(q);
+  const e = verlauf[verlauf.length-1];
+  document.title = "FERTIG " + JSON.stringify({ a:e.answer, s:e.steps, err:e.err, ein:(e.ein||[]).map(x => x.b), p:(e.prot||[]).map(x => (x.ok?"+":"-")+x.b) });
+}
+start();
+</script>
+</body>
+</html>
